@@ -1,0 +1,264 @@
+#!/usr/bin/env php
+<?php
+
+declare(strict_types=1);
+
+$autoloadCandidates = [
+    dirname(__DIR__, 3) . '/autoload.php', // Installed via Composer (local or global)
+    dirname(__DIR__) . '/vendor/autoload.php', // Running directly from golo repo
+];
+
+$autoloaded = false;
+foreach ($autoloadCandidates as $file) {
+    if (is_file($file)) {
+        require_once $file;
+        $autoloaded = true;
+        break;
+    }
+}
+
+if (!$autoloaded) {
+    fwrite(STDERR, "Error: Composer autoload.php not found. Run 'composer install' first.\n");
+    exit(1);
+}
+
+use Golo\Console\ProjectScaffolder;
+
+const GOLO_VERSION = '0.1.0';
+
+$args = array_slice($argv, 1);
+$command = $args[0] ?? 'help';
+
+function printHelp(): void
+{
+    echo "Golo Framework CLI v" . GOLO_VERSION . "\n\n";
+    echo "Usage:\n";
+    echo "  golo create-project <name> [options]\n";
+    echo "  golo make:controller <Name>\n";
+    echo "  golo make:api <Name>\n";
+    echo "  golo make:model <Name>\n";
+    echo "  golo --version\n\n";
+    echo "Options for create-project:\n";
+    echo "  --repo=<url>    GitHub repository URL for manuels/golo\n";
+    echo "  --local         Link to this local Golo checkout via Composer path repo\n";
+    echo "  --install       Automatically run 'composer install' inside the new project\n";
+}
+
+if (in_array($command, ['help', '-h', '--help'], true)) {
+    printHelp();
+    exit(0);
+}
+
+if (in_array($command, ['--version', '-V', 'version'], true)) {
+    echo "Golo Framework CLI v" . GOLO_VERSION . "\n";
+    exit(0);
+}
+
+if ($command === 'create-project') {
+    $projectName = null;
+    $repoUrl = null;
+    $useLocal = false;
+    $autoInstall = false;
+
+    foreach (array_slice($args, 1) as $arg) {
+        if ($arg === '--local') {
+            $useLocal = true;
+        } elseif ($arg === '--install') {
+            $autoInstall = true;
+        } elseif (str_starts_with($arg, '--repo=')) {
+            $repoUrl = substr($arg, 7);
+        } elseif (!str_starts_with($arg, '-') && $projectName === null) {
+            $projectName = $arg;
+        }
+    }
+
+    if (!$projectName) {
+        fwrite(STDERR, "Error: Please specify a project name.\nExample: golo create-project solar-app\n");
+        exit(1);
+    }
+
+    $cwd = getcwd();
+    if ($cwd === false) {
+        fwrite(STDERR, "Error: Unable to determine current working directory.\n");
+        exit(1);
+    }
+
+    $targetDir = $cwd . DIRECTORY_SEPARATOR . $projectName;
+
+    try {
+        $scaffolder = new ProjectScaffolder();
+        $created = $scaffolder->create(
+            projectName: $projectName,
+            targetDir: $targetDir,
+            repoUrl: $repoUrl,
+            useLocal: $useLocal,
+            localPath: dirname(__DIR__)
+        );
+
+        echo "\nCreated Golo project in: {$targetDir}\n";
+        echo "Files generated (" . count($created) . "):\n";
+        foreach ($created as $file) {
+            echo "  + {$file}\n";
+        }
+
+        if ($autoInstall) {
+            echo "\nRunning composer install inside {$projectName}...\n";
+            $cmd = 'composer install --working-dir=' . escapeshellarg($targetDir);
+            passthru($cmd, $exitCode);
+            if ($exitCode !== 0) {
+                fwrite(STDERR, "\nComposer install exited with code {$exitCode}.\n");
+                exit($exitCode);
+            }
+            echo "\nAll set! Start developing:\n";
+            echo "  cd {$projectName}\n";
+            echo "  php -S localhost:8000 -t public\n";
+        } else {
+            echo "\nNext steps (see {$projectName}/README.md):\n";
+            echo "  cd {$projectName}\n";
+            echo "  composer install\n";
+            echo "  php -S localhost:8000 -t public\n";
+        }
+
+        exit(0);
+    } catch (\Throwable $e) {
+        fwrite(STDERR, "Error: " . $e->getMessage() . "\n");
+        exit(1);
+    }
+}
+
+if ($command === 'make:controller') {
+    $name = $args[1] ?? null;
+    if (!$name) {
+        fwrite(STDERR, "Usage: golo make:controller <ControllerName>\n");
+        exit(1);
+    }
+    if (!str_ends_with($name, 'Controller')) {
+        $name .= 'Controller';
+    }
+    $path = getcwd() . DIRECTORY_SEPARATOR . 'src' . DIRECTORY_SEPARATOR . 'App' . DIRECTORY_SEPARATOR . 'Controllers' . DIRECTORY_SEPARATOR . "{$name}.php";
+    if (file_exists($path)) {
+        fwrite(STDERR, "Controller already exists: {$path}\n");
+        exit(1);
+    }
+    @mkdir(dirname($path), 0775, true);
+    $stub = <<<PHP
+<?php
+
+declare(strict_types=1);
+
+namespace App\Controllers;
+
+use Golo\Controller;
+
+class {$name} extends Controller
+{
+    public function index(): void
+    {
+        \$this->response->send('{$name} is ready.');
+    }
+}
+
+PHP;
+    file_put_contents($path, $stub);
+    echo "Created controller: {$path}\n";
+    exit(0);
+}
+
+if ($command === 'make:api') {
+    $name = $args[1] ?? null;
+    if (!$name) {
+        fwrite(STDERR, "Usage: golo make:api <ResourceName>\n");
+        exit(1);
+    }
+    if (!str_ends_with($name, 'Controller')) {
+        $name .= 'Controller';
+    }
+    $path = getcwd() . DIRECTORY_SEPARATOR . 'src' . DIRECTORY_SEPARATOR . 'App' . DIRECTORY_SEPARATOR . 'Controllers' . DIRECTORY_SEPARATOR . 'Api' . DIRECTORY_SEPARATOR . "{$name}.php";
+    if (file_exists($path)) {
+        fwrite(STDERR, "API controller already exists: {$path}\n");
+        exit(1);
+    }
+    @mkdir(dirname($path), 0775, true);
+    $stub = <<<PHP
+<?php
+
+declare(strict_types=1);
+
+namespace App\Controllers\Api;
+
+use Golo\ApiController;
+
+class {$name} extends ApiController
+{
+    public function index(): void
+    {
+        \$this->ok([], 'List retrieved');
+    }
+
+    public function show(string \$id): void
+    {
+        \$this->ok(['id' => \$id], 'Item retrieved');
+    }
+
+    public function store(): void
+    {
+        \$data = \$this->request->all();
+        \$this->created(\$data, 'Item created');
+    }
+
+    public function update(string \$id): void
+    {
+        \$data = \$this->request->all();
+        \$this->ok(['id' => \$id, 'data' => \$data], 'Item updated');
+    }
+
+    public function destroy(string \$id): void
+    {
+        \$this->noContent();
+    }
+}
+
+PHP;
+    file_put_contents($path, $stub);
+    echo "Created API controller: {$path}\n";
+    exit(0);
+}
+
+if ($command === 'make:model') {
+    $name = $args[1] ?? null;
+    if (!$name) {
+        fwrite(STDERR, "Usage: golo make:model <ModelName>\n");
+        exit(1);
+    }
+    $table = strtolower((string) preg_replace('/(?<!^)[A-Z]/', '_$0', $name)) . 's';
+    $path = getcwd() . DIRECTORY_SEPARATOR . 'src' . DIRECTORY_SEPARATOR . 'App' . DIRECTORY_SEPARATOR . 'Models' . DIRECTORY_SEPARATOR . "{$name}.php";
+    if (file_exists($path)) {
+        fwrite(STDERR, "Model already exists: {$path}\n");
+        exit(1);
+    }
+    @mkdir(dirname($path), 0775, true);
+    $stub = <<<PHP
+<?php
+
+declare(strict_types=1);
+
+namespace App\Models;
+
+use Golo\Model;
+
+class {$name} extends Model
+{
+    protected string \$table = '{$table}';
+    protected ?string \$primaryKey = 'id';
+    protected array \$fillable = [];
+}
+
+PHP;
+    file_put_contents($path, $stub);
+    echo "Created model: {$path}\n";
+    exit(0);
+}
+
+fwrite(STDERR, "Unknown command: {$command}\n\n");
+printHelp();
+exit(1);

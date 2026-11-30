@@ -1,0 +1,9 @@
+/vendor/
+composer.lock
+.env
+.phpunit.result.cache
+_ide_views.php
+storage/logs/*.log
+storage/sessions/*
+.DS_Store
+Thumbs.db
