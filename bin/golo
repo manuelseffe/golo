@@ -24,7 +24,7 @@ if (!$autoloaded) {
 
 use Golo\Console\ProjectScaffolder;
 
-const GOLO_VERSION = '0.1.0';
+const GOLO_VERSION = '1.0.0';
 
 $args = array_slice($argv, 1);
 $command = $args[0] ?? 'help';

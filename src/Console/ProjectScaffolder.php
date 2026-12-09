@@ -107,7 +107,7 @@ class ProjectScaffolder
                 'url' => $repoUrl,
             ];
 
-        $versionConstraint = $useLocal ? '@dev' : '^0.1';
+        $versionConstraint = $useLocal ? '@dev' : '^1.0';
 
         $data = [
             'name' => "app/{$slug}",

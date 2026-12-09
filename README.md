@@ -25,7 +25,7 @@ A lightweight, dependency-minimal **PHP 8.2+ MVC & REST API micro-framework** wi
 
 ```bash
 composer global config repositories.golo vcs https://github.com/manuelseffe/golo.git
-composer global require manuels/golo:^0.1
+composer global require manuels/golo:^1.0
 ```
 
 Make sure Composer's global `vendor/bin` folder is on your `PATH` (check with `composer global config bin-dir --absolute`).
