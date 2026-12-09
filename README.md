@@ -133,7 +133,65 @@ golo create-project <name> [--repo=<url>] [--local] [--install]
 golo make:controller <Name>
 golo make:api <Name>
 golo make:model <Name>
+golo make:migration <name> [--create=<table> | --table=<table>]
+golo migrate | migrate:run | make:migrate:run
+golo migrate:rollback | make:migrate-rollback [--step=<n>]
+golo migrate:reset | make:migrate-reset
+golo migrate:fresh | make:migrate-fresh
+golo migrate:status | make:migrate-status
 golo --version
+```
+
+---
+
+## Database Migrations & Schema Builder
+
+Create, alter, and roll back database tables seamlessly using the built-in migration CLI and fluent `Blueprint` schema builder (supports MySQL/MariaDB and SQLite):
+
+```bash
+# 1. Create a new table migration
+golo make:migration create_users_table
+
+# 2. Create an alter/update table migration (auto-detects `to_<table>_table` / `alter_<table>_table`)
+golo make:migration add_phone_to_users_table
+
+# 3. Run pending migrations
+golo migrate:run          # or: golo make:migrate:run
+
+# 4. Roll back the last batch (or N batches with --step=2)
+golo migrate:rollback     # or: golo make:migrate-rollback
+
+# 5. Inspect status or reset/fresh
+golo migrate:status
+golo migrate:reset
+golo migrate:fresh
+```
+
+Example alter migration (`database/migrations/2026_12_09_180000_add_phone_to_users_table.php`):
+
+```php
+<?php
+
+use Golo\Database\Blueprint;
+use Golo\Database\Migration;
+
+return new class extends Migration {
+    public function up(): void
+    {
+        $this->alterTable('users', function (Blueprint $table) {
+            $table->string('phone', 30)->nullable()->after('email');
+            $table->index('phone');
+        });
+    }
+
+    public function down(): void
+    {
+        $this->alterTable('users', function (Blueprint $table) {
+            $table->dropIndex('idx_users_phone');
+            $table->dropColumn('phone');
+        });
+    }
+};
 ```
 
 ---

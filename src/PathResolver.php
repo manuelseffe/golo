@@ -109,6 +109,13 @@ class PathResolver
         return $this->path('routes' . DIRECTORY_SEPARATOR . $file);
     }
 
+    public function migrations(string $file = ''): string
+    {
+        return $this->path(
+            'database' . DIRECTORY_SEPARATOR . 'migrations' . ($file !== '' ? DIRECTORY_SEPARATOR . $file : '')
+        );
+    }
+
     public function storage(string $subpath = ''): string
     {
         return $this->path(

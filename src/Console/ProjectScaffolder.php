@@ -53,6 +53,7 @@ class ProjectScaffolder
             'src/App/Controllers/Api/HealthController.php' => $this->healthApiController($title),
             'src/App/Views/layouts/main.php' => $this->layoutMain($title),
             'src/App/Views/home.php' => $this->viewHome(),
+            'database/migrations/.gitkeep' => '',
             'storage/logs/.gitkeep' => '',
             'storage/sessions/.gitkeep' => '',
         ];
@@ -192,6 +193,25 @@ Whenever a new version of `manuels/golo` is released on GitHub, pull it into `ve
 
 ```bash
 composer update manuels/golo
+```
+
+## Database Migrations
+
+```bash
+# Create a new table migration
+golo make:migration create_users_table
+
+# Create an alter/update table migration
+golo make:migration add_phone_to_users_table
+
+# Run pending migrations
+golo migrate:run          # or: golo make:migrate:run
+
+# Roll back the last batch (or --step=2)
+golo migrate:rollback     # or: golo make:migrate-rollback
+
+# Check migration status
+golo migrate:status
 ```
 MD;
     }

@@ -68,15 +68,23 @@ class Database
             $name = Config::$db['name'] ?? '';
             $port = Config::$db['port'] ?? null;
 
-            $dsn = sprintf('%s:host=%s;dbname=%s;charset=utf8mb4', $driver, $host, $name);
-            if ($port !== null && $port !== '') {
-                $dsn = sprintf('%s:host=%s;port=%s;dbname=%s;charset=utf8mb4', $driver, $host, $port, $name);
+            if ($driver === 'sqlite') {
+                $dsn = 'sqlite:' . $name;
+                $user = null;
+                $pass = null;
+            } else {
+                $dsn = sprintf('%s:host=%s;dbname=%s;charset=utf8mb4', $driver, $host, $name);
+                if ($port !== null && $port !== '') {
+                    $dsn = sprintf('%s:host=%s;port=%s;dbname=%s;charset=utf8mb4', $driver, $host, $port, $name);
+                }
+                $user = Config::$db['user'] ?? '';
+                $pass = Config::$db['pass'] ?? '';
             }
 
             self::$instance = new PDO(
                 $dsn,
-                Config::$db['user'] ?? '',
-                Config::$db['pass'] ?? '',
+                $user,
+                $pass,
                 [
                     PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
                     PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,

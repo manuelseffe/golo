@@ -22,9 +22,13 @@ if (!$autoloaded) {
     exit(1);
 }
 
+use Golo\Config;
 use Golo\Console\ProjectScaffolder;
+use Golo\Database;
+use Golo\Database\Migrator;
+use Golo\PathResolver;
 
-const GOLO_VERSION = '1.0.0';
+const GOLO_VERSION = '0.2.0';
 
 $args = array_slice($argv, 1);
 $command = $args[0] ?? 'help';
@@ -37,11 +41,37 @@ function printHelp(): void
     echo "  golo make:controller <Name>\n";
     echo "  golo make:api <Name>\n";
     echo "  golo make:model <Name>\n";
+    echo "  golo make:migration <name> [--create=<table> | --table=<table>]\n";
+    echo "  golo migrate | migrate:run | make:migrate:run\n";
+    echo "  golo migrate:rollback | make:migrate-rollback [--step=<n>]\n";
+    echo "  golo migrate:reset | make:migrate-reset\n";
+    echo "  golo migrate:fresh | make:migrate-fresh\n";
+    echo "  golo migrate:status | make:migrate-status\n";
     echo "  golo --version\n\n";
     echo "Options for create-project:\n";
     echo "  --repo=<url>    GitHub repository URL for manuels/golo\n";
     echo "  --local         Link to this local Golo checkout via Composer path repo\n";
     echo "  --install       Automatically run 'composer install' inside the new project\n";
+}
+
+function bootMigrator(): Migrator
+{
+    $cwd = getcwd();
+    if ($cwd === false) {
+        throw new \RuntimeException('Unable to determine current working directory.');
+    }
+
+    $paths = new PathResolver(root: $cwd, webRoot: $cwd . DIRECTORY_SEPARATOR . 'public');
+    Config::init($paths);
+
+    $pdo = Database::connection();
+    if (!$pdo instanceof \PDO) {
+        throw new \RuntimeException(
+            "Database connection unavailable. Check your .env DB_* settings for APP_ENV=" . Config::$env
+        );
+    }
+
+    return new Migrator($pdo, $paths->migrations());
 }
 
 if (in_array($command, ['help', '-h', '--help'], true)) {
@@ -257,6 +287,158 @@ PHP;
     file_put_contents($path, $stub);
     echo "Created model: {$path}\n";
     exit(0);
+}
+
+if (in_array($command, ['make:migration', 'make:migrate'], true)) {
+    $name = null;
+    $createTable = null;
+    $alterTable = null;
+
+    foreach (array_slice($args, 1) as $arg) {
+        if (str_starts_with($arg, '--create=')) {
+            $createTable = substr($arg, 9);
+        } elseif (str_starts_with($arg, '--table=')) {
+            $alterTable = substr($arg, 8);
+        } elseif (!str_starts_with($arg, '-') && $name === null) {
+            $name = $arg;
+        }
+    }
+
+    if (!$name) {
+        fwrite(STDERR, "Usage: golo make:migration <name> [--create=<table> | --table=<table>]\n");
+        fwrite(STDERR, "Examples:\n");
+        fwrite(STDERR, "  golo make:migration create_users_table\n");
+        fwrite(STDERR, "  golo make:migration add_phone_to_users_table\n");
+        exit(1);
+    }
+
+    try {
+        $migrationsDir = getcwd() . DIRECTORY_SEPARATOR . 'database' . DIRECTORY_SEPARATOR . 'migrations';
+        $file = Migrator::createMigrationFile($migrationsDir, $name, $createTable, $alterTable);
+        echo "Created migration: {$file}\n";
+        exit(0);
+    } catch (\Throwable $e) {
+        fwrite(STDERR, "Error: " . $e->getMessage() . "\n");
+        exit(1);
+    }
+}
+
+if (in_array($command, ['migrate', 'migrate:run', 'make:migrate:run', 'make:migrate-run'], true)) {
+    try {
+        $migrator = bootMigrator();
+        $executed = $migrator->run();
+
+        if (empty($executed)) {
+            echo "Nothing to migrate. Database is up to date.\n";
+            exit(0);
+        }
+
+        foreach ($executed as $migration) {
+            echo "  [MIGRATED] {$migration}\n";
+        }
+        echo "\nRan " . count($executed) . " migration(s) successfully.\n";
+        exit(0);
+    } catch (\Throwable $e) {
+        fwrite(STDERR, "Migration failed: " . $e->getMessage() . "\n");
+        exit(1);
+    }
+}
+
+if (in_array($command, ['migrate:rollback', 'make:migrate-rollback', 'make:migrate:rollback'], true)) {
+    $steps = 1;
+    foreach (array_slice($args, 1) as $arg) {
+        if (str_starts_with($arg, '--step=')) {
+            $steps = max(1, (int) substr($arg, 7));
+        }
+    }
+
+    try {
+        $migrator = bootMigrator();
+        $rolledBack = $migrator->rollback($steps);
+
+        if (empty($rolledBack)) {
+            echo "Nothing to roll back.\n";
+            exit(0);
+        }
+
+        foreach ($rolledBack as $migration) {
+            echo "  [ROLLED BACK] {$migration}\n";
+        }
+        echo "\nRolled back " . count($rolledBack) . " migration(s).\n";
+        exit(0);
+    } catch (\Throwable $e) {
+        fwrite(STDERR, "Rollback failed: " . $e->getMessage() . "\n");
+        exit(1);
+    }
+}
+
+if (in_array($command, ['migrate:reset', 'make:migrate-reset', 'make:migrate:reset'], true)) {
+    try {
+        $migrator = bootMigrator();
+        $rolledBack = $migrator->reset();
+
+        if (empty($rolledBack)) {
+            echo "Nothing to reset.\n";
+            exit(0);
+        }
+
+        foreach ($rolledBack as $migration) {
+            echo "  [ROLLED BACK] {$migration}\n";
+        }
+        echo "\nReset " . count($rolledBack) . " migration(s).\n";
+        exit(0);
+    } catch (\Throwable $e) {
+        fwrite(STDERR, "Reset failed: " . $e->getMessage() . "\n");
+        exit(1);
+    }
+}
+
+if (in_array($command, ['migrate:fresh', 'make:migrate-fresh', 'make:migrate:fresh'], true)) {
+    try {
+        $migrator = bootMigrator();
+        $rolledBack = $migrator->reset();
+        foreach ($rolledBack as $migration) {
+            echo "  [ROLLED BACK] {$migration}\n";
+        }
+
+        $executed = $migrator->run();
+        foreach ($executed as $migration) {
+            echo "  [MIGRATED] {$migration}\n";
+        }
+
+        echo "\nFresh migration complete (" . count($executed) . " ran).\n";
+        exit(0);
+    } catch (\Throwable $e) {
+        fwrite(STDERR, "Fresh migration failed: " . $e->getMessage() . "\n");
+        exit(1);
+    }
+}
+
+if (in_array($command, ['migrate:status', 'make:migrate-status', 'make:migrate:status'], true)) {
+    try {
+        $migrator = bootMigrator();
+        $rows = $migrator->status();
+
+        if (empty($rows)) {
+            echo "No migration files found in database/migrations.\n";
+            exit(0);
+        }
+
+        echo sprintf("%-10s %-8s %s\n", 'Status', 'Batch', 'Migration');
+        echo str_repeat('-', 70) . "\n";
+        foreach ($rows as $row) {
+            echo sprintf(
+                "%-10s %-8s %s\n",
+                $row['status'],
+                $row['batch'] !== null ? (string) $row['batch'] : '-',
+                $row['migration']
+            );
+        }
+        exit(0);
+    } catch (\Throwable $e) {
+        fwrite(STDERR, "Status check failed: " . $e->getMessage() . "\n");
+        exit(1);
+    }
 }
 
 fwrite(STDERR, "Unknown command: {$command}\n\n");

@@ -43,6 +43,12 @@ golo/
 │   ├── Validator.php                      # Rule-based input validator (required, email, min, matches + named rule groups)
 │   ├── Console/
 │   │   └── ProjectScaffolder.php          # Generates complete starter applications for `golo create-project`
+│   ├── Database/
+│   │   ├── Migration.php                  # Abstract migration base class (up/down, createTable, alterTable, execute)
+│   │   ├── Schema.php                     # Static DDL runner (create, table, dropIfExists, hasTable, hasColumn)
+│   │   ├── Blueprint.php                  # Fluent table/column/index/FK builder for CREATE & ALTER TABLE
+│   │   ├── ColumnDefinition.php           # Column types & modifiers (nullable, default, unique, unsigned, after, change)
+│   │   └── Migrator.php                   # Batch-tracked migration runner, rollback, reset, status & stub generator
 │   ├── Contracts/
 │   │   └── TenantResolverInterface.php    # Contract for resolving `/{username}/...` route tenants
 │   ├── Middleware/
@@ -232,6 +238,17 @@ Golo acts as both the **framework library** and the **CLI project installer**:
 | `golo make:controller <Name>` | Generates a web `Controller` in `src/App/Controllers/`. |
 | `golo make:api <Name>` | Generates a REST `ApiController` with `index/show/store/update/destroy` in `src/App/Controllers/Api/`. |
 | `golo make:model <Name>` | Generates a `Model` in `src/App/Models/` with inferred snake_case plural table name. |
+| `golo make:migration <name>` | Generates a timestamped migration in `database/migrations/` (auto-detects `create_*_table` vs alter/update). |
+| `golo migrate` / `migrate:run` / `make:migrate:run` | Runs all pending migrations in a new batch tracked in the `migrations` table. |
+| `golo migrate:rollback` / `make:migrate-rollback [--step=N]` | Rolls back the last batch (or N batches) in reverse order via `down()`. |
+| `golo migrate:reset` / `make:migrate-reset` | Rolls back all executed migrations. |
+| `golo migrate:fresh` / `make:migrate-fresh` | Resets and re-runs all migrations from scratch. |
+| `golo migrate:status` / `make:migrate-status` | Prints `Ran` / `Pending` status and batch numbers for every migration file. |
+
+### 5.1 Database Migration Engine (`src/Database/`)
+- **`Migration`:** Abstract base class with `up()`, `down()`, `createTable()`, `alterTable()`, `dropTableIfExists()`, and raw `execute(string $sql)`.
+- **`Schema` & `Blueprint`:** Driver-aware DDL compiler supporting **MySQL/MariaDB** and **SQLite**. Supports `id()`, `string()`, `text()`, `longText()`, `integer()`, `bigInteger()`, `unsignedBigInteger()`, `decimal()`, `boolean()`, `enum()`, `json()`, `date()`, `dateTime()`, `timestamp()`, `timestamps()`, `softDeletes()`, plus modifiers (`nullable()`, `default()`, `unique()`, `unsigned()`, `after()`, `change()`) and alter commands (`dropColumn()`, `renameColumn()`, `index()`, `dropIndex()`, `foreign()`).
+- **`Migrator`:** Automatically creates the `migrations` table (`id`, `migration`, `batch`, `executed_at`), tracks execution batches, and supports step-wise rollback, full reset, and status inspection.
 
 ---
 

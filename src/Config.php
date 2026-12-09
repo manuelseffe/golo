@@ -121,6 +121,20 @@ class Config
     private static function loadDatabase(): void
     {
         $suffix = strtoupper(self::$env);
+        $driver = (string) self::env('DB_CONN', 'mysql');
+        self::$db['conn'] = $driver;
+
+        if ($driver === 'sqlite') {
+            $name = self::env("DB_NAME_{$suffix}") ?? self::env('DB_NAME');
+            self::$db['host'] = '';
+            self::$db['user'] = '';
+            self::$db['pass'] = '';
+            self::$db['name'] = (string) ($name ?? '');
+            self::$db['port'] = null;
+            self::$db['is_available'] = $name !== null && $name !== '';
+            return;
+        }
+
         $fields = ['HOST', 'USER', 'PASS', 'NAME'];
 
         $missing = false;
@@ -139,7 +153,6 @@ class Config
             self::$db[strtolower($field)] = (string) $value;
         }
 
-        self::$db['conn'] = (string) self::env('DB_CONN', 'mysql');
         self::$db['port'] = self::env("DB_PORT_{$suffix}") ?? self::env('DB_PORT');
         self::$db['is_available'] = !$missing;
     }
